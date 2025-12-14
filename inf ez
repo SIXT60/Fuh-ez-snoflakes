@@ -1,0 +1,240 @@
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+local snowmanFolder = workspace:WaitForChild("Snowmans")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local TELEPORT_OFFSET = Vector3.new(0, 3, 0)
+local DELAY_BETWEEN = 0.4
+
+local teleporting = false
+
+-- ========== CHARACTER ==========
+local function getCharacter()
+	local char = player.Character or player.CharacterAdded:Wait()
+	return char:WaitForChild("HumanoidRootPart")
+end
+
+-- ========== CHECK FOR ANY PROXIMITY PROMPT ==========
+local function hasAnyPrompt()
+	for _, snowman in ipairs(snowmanFolder:GetChildren()) do
+		if snowman:IsA("Model") and snowman.Name == "Snowman" then
+			for _, obj in ipairs(snowman:GetDescendants()) do
+				if obj:IsA("ProximityPrompt") then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+-- ========== ESP ==========
+local function addNameESP(model)
+	if not model:IsA("Model") or model.Name ~= "Snowman" then return end
+	if model:FindFirstChild("SnowmanNameESP") then return end
+
+	if not model.PrimaryPart then
+		local part = model:FindFirstChildWhichIsA("BasePart", true)
+		if not part then return end
+		model.PrimaryPart = part
+	end
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Name = "SnowmanNameESP"
+	billboard.Adornee = model.PrimaryPart
+	billboard.Size = UDim2.new(0, 100, 0, 50)
+	billboard.StudsOffset = Vector3.new(0, 3, 0)
+	billboard.AlwaysOnTop = true
+	billboard.Parent = model
+
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.new(1, 0, 1, 0)
+	text.BackgroundTransparency = 1
+	text.Text = "SNOWMAN ⛄"
+	text.TextColor3 = Color3.fromRGB(0, 200, 255)
+	text.TextStrokeTransparency = 0
+	text.TextScaled = true
+	text.Font = Enum.Font.GothamBold
+	text.Parent = billboard
+end
+
+-- ========== PROXIMITY ==========
+local function triggerPrompts(model)
+	for _, obj in ipairs(model:GetDescendants()) do
+		if obj:IsA("ProximityPrompt") then
+			obj.HoldDuration = 0
+			obj.RequiresLineOfSight = false
+			obj.MaxActivationDistance = math.huge
+			fireproximityprompt(obj)
+		end
+	end
+end
+
+-- ========== TELEPORT LOOP ==========
+local function teleportLoop()
+	if teleporting then return end
+	teleporting = true
+
+	task.spawn(function()
+		while teleporting do
+			if not hasAnyPrompt() then
+				teleporting = false
+				break
+			end
+
+			for _, snowman in ipairs(snowmanFolder:GetChildren()) do
+				if snowman.Name == "Snowman" and teleporting then
+					local part = snowman.PrimaryPart or snowman:FindFirstChildWhichIsA("BasePart", true)
+					if part then
+						getCharacter().CFrame = part.CFrame + TELEPORT_OFFSET
+						task.wait(0.2)
+						triggerPrompts(snowman)
+						task.wait(DELAY_BETWEEN)
+					end
+				end
+			end
+		end
+	end)
+end
+
+local function stopTeleporting()
+	teleporting = false
+end
+
+-- ========== AUTO START / STOP ==========
+local function recheck()
+	task.wait(0.1)
+	if hasAnyPrompt() then
+		teleportLoop()
+	else
+		teleporting = false
+	end
+end
+
+-- ========== GUI (Button + Snowflakes Counter) ==========
+local PlayerGui = player:WaitForChild("PlayerGui")
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "SnowmanESP_UI"
+ScreenGui.Parent = PlayerGui
+
+-- --- START/STOP TP BUTTON ---
+local Button = Instance.new("TextButton")
+Button.Size = UDim2.new(0, 150, 0, 50)
+Button.Position = UDim2.new(0, 20, 0, 20)
+Button.Text = "Stop TP"
+Button.BackgroundColor3 = Color3.fromRGB(0, 100, 200)
+Button.BackgroundTransparency = 0.2
+Button.TextColor3 = Color3.new(1, 1, 1)
+Button.Font = Enum.Font.GothamBold
+Button.TextScaled = true
+Button.AutoButtonColor = false
+Button.Parent = ScreenGui
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(0, 8)
+UICorner.Parent = Button
+
+local UIStroke = Instance.new("UIStroke")
+UIStroke.Color = Color3.fromRGB(0, 200, 255)
+UIStroke.Thickness = 2
+UIStroke.Parent = Button
+
+Button.MouseEnter:Connect(function()
+	Button.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+end)
+Button.MouseLeave:Connect(function()
+	Button.BackgroundColor3 = Color3.fromRGB(0, 100, 200)
+end)
+
+-- --- SNOWFLAKES COUNTER LABEL ---
+local SnowflakeLabel = Instance.new("TextLabel")
+SnowflakeLabel.Size = UDim2.new(0, 150, 0, 50)
+SnowflakeLabel.Position = UDim2.new(0, Button.Position.X.Offset + 160, 0, Button.Position.Y.Offset)
+SnowflakeLabel.Text = "Snowflakes: 0"
+SnowflakeLabel.BackgroundTransparency = 0.2
+SnowflakeLabel.BackgroundColor3 = Color3.fromRGB(0, 50, 100)
+SnowflakeLabel.TextColor3 = Color3.new(1, 1, 1)
+SnowflakeLabel.Font = Enum.Font.GothamBold
+SnowflakeLabel.TextScaled = true
+SnowflakeLabel.Parent = ScreenGui
+
+local SnowflakeUICorner = Instance.new("UICorner")
+SnowflakeUICorner.CornerRadius = UDim.new(0, 8)
+SnowflakeUICorner.Parent = SnowflakeLabel
+
+local SnowflakeUIStroke = Instance.new("UIStroke")
+SnowflakeUIStroke.Color = Color3.fromRGB(0, 200, 255)
+SnowflakeUIStroke.Thickness = 2
+SnowflakeUIStroke.Parent = SnowflakeLabel
+
+-- --- UPDATE SNOWFLAKES LIVE ---
+local snowflakeCount = 0
+ReplicatedStorage.Remotes:WaitForChild("SnowflakeRemote").OnClientEvent:Connect(function(amount)
+	snowflakeCount = amount
+	SnowflakeLabel.Text = "Snowflakes: " .. snowflakeCount
+end)
+
+-- --- DRAGGING FUNCTIONALITY (BUTTON + COUNTER) ---
+local dragging = false
+local dragInput, mousePos, framePos
+Button.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		dragging = true
+		mousePos = input.Position
+		framePos = Button.Position
+		input.Changed:Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				dragging = false
+			end
+		end)
+	end
+end)
+Button.InputChanged:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseMovement then
+		dragInput = input
+	end
+end)
+game:GetService("UserInputService").InputChanged:Connect(function(input)
+	if dragging and input == dragInput then
+		local delta = input.Position - mousePos
+		Button.Position = UDim2.new(framePos.X.Scale, framePos.X.Offset + delta.X,
+			framePos.Y.Scale, framePos.Y.Offset + delta.Y)
+		SnowflakeLabel.Position = UDim2.new(0, Button.Position.X.Offset + 160, 0, Button.Position.Y.Offset)
+	end
+end)
+
+-- Button click to start/stop TP
+Button.MouseButton1Click:Connect(function()
+	if teleporting then
+		stopTeleporting()
+		Button.Text = "Start TP"
+	else
+		teleportLoop()
+		Button.Text = "Stop TP"
+	end
+end)
+
+-- ========== INITIALIZE ESP ==========
+for _, snowman in ipairs(snowmanFolder:GetChildren()) do
+	addNameESP(snowman)
+end
+recheck()
+
+snowmanFolder.ChildAdded:Connect(function(obj)
+	addNameESP(obj)
+	recheck()
+end)
+
+snowmanFolder.ChildRemoved:Connect(recheck)
+
+snowmanFolder.DescendantAdded:Connect(function(obj)
+	if obj:IsA("ProximityPrompt") then
+		recheck()
+	end
+end)
+
+snowmanFolder.DescendantRemoving:Connect(function(obj)
+	if obj:IsA("ProximityPrompt") then
+		recheck()
+	end
+end)
